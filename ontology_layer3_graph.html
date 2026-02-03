@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Граф онтологии - Слой 3</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+        }
+        
+        #container {
+            display: flex;
+            gap: 20px;
+        }
+        
+        #graph {
+            flex: 1;
+            background: #16213e;
+            border-radius: 10px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        
+        #legend {
+            width: 280px;
+            background: #16213e;
+            border-radius: 10px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            height: fit-content;
+        }
+        
+        h1 {
+            text-align: center;
+            color: #00d4ff;
+            margin-bottom: 10px;
+            font-size: 24px;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #aaa;
+            margin-bottom: 20px;
+            font-size: 14px;
+        }
+        
+        .legend-section {
+            margin-bottom: 20px;
+        }
+        
+        .legend-title {
+            font-weight: bold;
+            margin-bottom: 10px;
+            color: #00d4ff;
+            font-size: 14px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+        
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+            font-size: 12px;
+        }
+        
+        .color-box {
+            width: 20px;
+            height: 20px;
+            border-radius: 4px;
+            margin-right: 10px;
+            border: 2px solid #333;
+        }
+        
+        .node {
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .node:hover {
+            stroke-width: 3px;
+        }
+        
+        .link {
+            stroke: #ffffff;
+            stroke-opacity: 0.05;
+            stroke-width: 0.5;
+        }
+        
+        .link.highlighted {
+            stroke-opacity: 0.4;
+            stroke-width: 2;
+        }
+        
+        .node-label {
+            font-size: 9px;
+            fill: #fff;
+            text-anchor: middle;
+            pointer-events: none;
+            font-weight: 500;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.8);
+        }
+        
+        .tooltip {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.9);
+            color: white;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 12px;
+            pointer-events: none;
+            display: none;
+            max-width: 250px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.5);
+            border: 1px solid #00d4ff;
+        }
+        
+        .tooltip-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+            color: #00d4ff;
+            font-size: 13px;
+        }
+        
+        .tooltip-item {
+            margin: 4px 0;
+            display: flex;
+            align-items: center;
+        }
+        
+        .tooltip-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 3px;
+            margin-right: 8px;
+            display: inline-block;
+        }
+        
+        #controls {
+            text-align: center;
+            margin: 15px 0;
+        }
+        
+        button {
+            background: #00d4ff;
+            border: none;
+            color: #1a1a2e;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            margin: 0 5px;
+            transition: all 0.3s;
+        }
+        
+        button:hover {
+            background: #00b8e6;
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0,212,255,0.3);
+        }
+    </style>
+</head>
+<body>
+    <h1>Онтология личности: Слой 3</h1>
+    <div class="subtitle">Полносвязный граф с четырёхцветной кодировкой</div>
+    
+    <div id="controls">
+        <button onclick="resetView()">Сбросить вид</button>
+        <button onclick="toggleLabels()">Показать/скрыть метки</button>
+    </div>
+    
+    <div id="container">
+        <svg id="graph"></svg>
+        <div id="legend">
+            <div class="legend-section">
+                <div class="legend-title">🎨 Цветовая кодировка узлов</div>
+                <div class="legend-item">
+                    <div class="color-box" style="background: #ff4444;"></div>
+                    <div>Красный - Тональность</div>
+                </div>
+                <div class="legend-item">
+                    <div class="color-box" style="background: #44ff44;"></div>
+                    <div>Зелёный - Мотивация</div>
+                </div>
+                <div class="legend-item">
+                    <div class="color-box" style="background: #4444ff;"></div>
+                    <div>Синий - Способ вовлечения</div>
+                </div>
+                <div class="legend-item">
+                    <div class="color-box" style="background: #ffff44;"></div>
+                    <div>Жёлтый - Эмоц. вовлечение</div>
+                </div>
+            </div>
+            
+            <div class="legend-section">
+                <div class="legend-title">📊 Статистика</div>
+                <div class="legend-item">
+                    <div style="font-size: 11px;">
+                        <div>Узлов: <strong id="nodeCount">0</strong></div>
+                        <div>Связей: <strong id="linkCount">0</strong></div>
+                        <div>Группы: <strong>6</strong></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="legend-section">
+                <div class="legend-title">💡 Инструкция</div>
+                <div style="font-size: 11px; line-height: 1.6;">
+                    • Наведите на узел для деталей<br>
+                    • Перетаскивайте узлы мышью<br>
+                    • Клик по узлу выделяет связи<br>
+                    • Каждый узел окрашен в 4 цвета
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // Данные узлов слоя 3
+        const nodes = [
+            // Наука
+            { id: 'natural-sci', label: 'Естественная\nнаука', group: 'science' },
+            { id: 'formal-sci', label: 'Формальная\nнаука', group: 'science' },
+            { id: 'social-sci', label: 'Социально-\nгуманитарная\nнаука', group: 'science' },
+            
+            // Искусство
+            { id: 'music', label: 'Музыка', group: 'art' },
+            { id: 'theatre', label: 'Театр', group: 'art' },
+            { id: 'cinema', label: 'Кино', group: 'art' },
+            { id: 'visual-art', label: 'Изобразит.\nискусство', group: 'art' },
+            { id: 'vocal-art', label: 'Вокальное\nискусство', group: 'art' },
+            { id: 'literature', label: 'Литература', group: 'art' },
+            { id: 'media', label: 'Медиа', group: 'art' },
+            
+            // Я-Сам
+            { id: 'causa-sui', label: 'Я-причина-\nсебя', group: 'self' },
+            { id: 'self-det', label: 'Я-само-\nопределяющийся', group: 'self' },
+            { id: 'self-id', label: 'Я-Само-\nтождество', group: 'self' },
+            { id: 'self-trans', label: 'Я-Само-\nпреобразование', group: 'self' },
+            { id: 'self-eval', label: 'Я-оценивающее/\nосмысляющее', group: 'self' },
+            { id: 'self-other', label: 'Я-инобытие-\nв-других', group: 'self' },
+            { id: 'unknown', label: 'Я-Неизвестное', group: 'self' },
+            
+            // Я-Другой
+            { id: 'parent', label: 'Я-Родитель', group: 'other' },
+            { id: 'adult', label: 'Я-Взрослый', group: 'other' },
+            { id: 'teacher', label: 'Я-Педагог', group: 'other' },
+            { id: 'child', label: 'Я-Ребёнок', group: 'other' },
+            { id: 'relative', label: 'Я-Родственник', group: 'other' },
+            
+            // Живая природа
+            { id: 'animal', label: 'Я-Животное', group: 'living' },
+            { id: 'plant', label: 'Я-Растение', group: 'living' },
+            { id: 'human-nature', label: 'Я-Человек\nкак часть\nприроды', group: 'living' },
+            
+            // Неживая природа
+            { id: 'atmosphere', label: 'Я-Атмосфера', group: 'nonliving' },
+            { id: 'hydrosphere', label: 'Я-Гидросфера', group: 'nonliving' },
+            { id: 'lithosphere', label: 'Я-Литосфера', group: 'nonliving' },
+            { id: 'cosmos', label: 'Я-Космос', group: 'nonliving' },
+            
+            // Места
+            { id: 'home', label: 'Я-Дом', group: 'places' },
+            { id: 'street', label: 'Я-Улица', group: 'places' },
+            { id: 'yard', label: 'Я-Двор', group: 'places' },
+            { id: 'school', label: 'Я-Школа', group: 'places' },
+            { id: 'public', label: 'Я-Общественное\nместо', group: 'places' },
+            { id: 'nature-loc', label: 'Я-Природная\nлокация', group: 'places' },
+            
+            // Вещи
+            { id: 'toys', label: 'Я-Игрушки', group: 'things' },
+            { id: 'study', label: 'Я-Учебные\nпредметы', group: 'things' },
+            { id: 'digital', label: 'Я-Цифровые\nустройства', group: 'things' },
+            { id: 'clothes', label: 'Я-Одежда', group: 'things' },
+            { id: 'household', label: 'Я-Предметы\nбыта', group: 'things' },
+            
+            // Прошлое
+            { id: 'recent-past', label: 'Я-Недавнее\nпрошлое', group: 'past' },
+            { id: 'distant-past', label: 'Я-Давнее\nпрошлое', group: 'past' },
+            
+            // Настоящее
+            { id: 'extended-present', label: 'Я-Протяжённое\nнастоящее', group: 'present' },
+            { id: 'background-present', label: 'Я-Фоновое\nнастоящее', group: 'present' },
+            
+            // Будущее
+            { id: 'near-future', label: 'Я-Ближайшее\nбудущее', group: 'future' },
+            { id: 'distant-future', label: 'Я-Далёкое\nбудущее', group: 'future' }
+        ];
+
+        // Создаём полносвязный граф
+        const links = [];
+        for (let i = 0; i < nodes.length; i++) {
+            for (let j = i + 1; j < nodes.length; j++) {
+                links.push({
+                    source: nodes[i].id,
+                    target: nodes[j].id
+                });
+            }
+        }
+
+        // Обновляем статистику
+        document.getElementById('nodeCount').textContent = nodes.length;
+        document.getElementById('linkCount').textContent = links.length;
+
+        // Настройки SVG
+        const width = window.innerWidth - 350;
+        const height = window.innerHeight - 150;
+
+        const svg = d3.select('#graph')
+            .attr('width', width)
+            .attr('height', height);
+
+        const g = svg.append('g');
+
+        // Zoom
+        const zoom = d3.zoom()
+            .scaleExtent([0.1, 4])
+            .on('zoom', (event) => {
+                g.attr('transform', event.transform);
+            });
+
+        svg.call(zoom);
+
+        // Force simulation
+        const simulation = d3.forceSimulation(nodes)
+            .force('link', d3.forceLink(links).id(d => d.id).distance(150))
+            .force('charge', d3.forceManyBody().strength(-300))
+            .force('center', d3.forceCenter(width / 2, height / 2))
+            .force('collision', d3.forceCollide().radius(40));
+
+        // Рисуем связи
+        const link = g.append('g')
+            .selectAll('line')
+            .data(links)
+            .enter().append('line')
+            .attr('class', 'link');
+
+        // Рисуем узлы с 4-цветной раскраской
+        const node = g.append('g')
+            .selectAll('g')
+            .data(nodes)
+            .enter().append('g')
+            .attr('class', 'node')
+            .call(d3.drag()
+                .on('start', dragstarted)
+                .on('drag', dragged)
+                .on('end', dragended));
+
+        // Создаём сектора для каждого узла (4 цвета)
+        const colors = ['#ff4444', '#44ff44', '#4444ff', '#ffff44'];
+        const arc = d3.arc()
+            .innerRadius(0)
+            .outerRadius(25);
+
+        node.each(function(d, i) {
+            const nodeG = d3.select(this);
+            
+            // Рисуем 4 сектора
+            for (let j = 0; j < 4; j++) {
+                const startAngle = (j * Math.PI / 2) - Math.PI / 2;
+                const endAngle = ((j + 1) * Math.PI / 2) - Math.PI / 2;
+                
+                nodeG.append('path')
+                    .attr('d', arc({
+                        startAngle: startAngle,
+                        endAngle: endAngle
+                    }))
+                    .attr('fill', colors[j])
+                    .attr('stroke', '#fff')
+                    .attr('stroke-width', 1.5);
+            }
+        });
+
+        // Добавляем метки
+        const labels = g.append('g')
+            .selectAll('text')
+            .data(nodes)
+            .enter().append('text')
+            .attr('class', 'node-label')
+            .each(function(d) {
+                const lines = d.label.split('\n');
+                const text = d3.select(this);
+                lines.forEach((line, i) => {
+                    text.append('tspan')
+                        .attr('x', 0)
+                        .attr('dy', i === 0 ? -((lines.length - 1) * 5) : 10)
+                        .text(line);
+                });
+            });
+
+        // Tooltip
+        const tooltip = d3.select('#tooltip');
+
+        node.on('mouseover', function(event, d) {
+            tooltip
+                .style('display', 'block')
+                .style('left', (event.pageX + 10) + 'px')
+                .style('top', (event.pageY - 10) + 'px')
+                .html(`
+                    <div class="tooltip-title">${d.label.replace(/\n/g, ' ')}</div>
+                    <div class="tooltip-item">
+                        <span class="tooltip-color" style="background: #ff4444;"></span>
+                        <span>Тональность</span>
+                    </div>
+                    <div class="tooltip-item">
+                        <span class="tooltip-color" style="background: #44ff44;"></span>
+                        <span>Мотивация</span>
+                    </div>
+                    <div class="tooltip-item">
+                        <span class="tooltip-color" style="background: #4444ff;"></span>
+                        <span>Способ вовлечения</span>
+                    </div>
+                    <div class="tooltip-item">
+                        <span class="tooltip-color" style="background: #ffff44;"></span>
+                        <span>Эмоциональное вовлечение</span>
+                    </div>
+                `);
+        })
+        .on('mouseout', function() {
+            tooltip.style('display', 'none');
+        })
+        .on('click', function(event, d) {
+            // Подсветка связей
+            link.classed('highlighted', l => 
+                l.source.id === d.id || l.target.id === d.id
+            );
+        });
+
+        // Анимация
+        simulation.on('tick', () => {
+            link
+                .attr('x1', d => d.source.x)
+                .attr('y1', d => d.source.y)
+                .attr('x2', d => d.target.x)
+                .attr('y2', d => d.target.y);
+
+            node.attr('transform', d => `translate(${d.x},${d.y})`);
+            labels.attr('transform', d => `translate(${d.x},${d.y + 35})`);
+        });
+
+        // Функции управления
+        function dragstarted(event, d) {
+            if (!event.active) simulation.alphaTarget(0.3).restart();
+            d.fx = d.x;
+            d.fy = d.y;
+        }
+
+        function dragged(event, d) {
+            d.fx = event.x;
+            d.fy = event.y;
+        }
+
+        function dragended(event, d) {
+            if (!event.active) simulation.alphaTarget(0);
+            d.fx = null;
+            d.fy = null;
+        }
+
+        function resetView() {
+            svg.transition().duration(750).call(
+                zoom.transform,
+                d3.zoomIdentity
+            );
+            link.classed('highlighted', false);
+        }
+
+        let labelsVisible = true;
+        function toggleLabels() {
+            labelsVisible = !labelsVisible;
+            labels.style('display', labelsVisible ? 'block' : 'none');
+        }
+    </script>
+</body>
+</html>
